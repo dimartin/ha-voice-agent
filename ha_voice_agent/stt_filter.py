@@ -6,6 +6,8 @@ literally, as registered, so a transcript whose number form differs from every r
 name and alias falls through to the LLM: seconds instead of milliseconds. This sits on
 the STT server's port and fixes two things in the final `transcript` event:
 
+- spoken values: "sixty eight" becomes "68" and "a hundred" becomes "100" (tens and
+  hundred only, so a name's "two" is left to the next rule);
 - a merged range: "2-10%" becomes "2 to 10%", so the first number stays with the name;
 - a name's number form: "den sconce 2" becomes "den sconce two" when that is how
   the name is registered and "den sconce 2" is not (and the other way round).
@@ -38,6 +40,22 @@ WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
 TO_WORD = {str(i): w for i, w in enumerate(WORDS)}
 TO_DIGIT = {w: str(i) for i, w in enumerate(WORDS)}
 RANGE = re.compile(r"\b(\d+)\s*[-–]\s*(\d+)(\s*)(%|percent\b)", re.I)
+
+# Spoken values Parakeet sometimes leaves as words: "sixty eight", "twenty-five", "a hundred".
+# Home Assistant's built-in temperature reply runs `slots.temperature | float` and fails on
+# "sixty eight"; "a hundred percent" matches no brightness sentence. Only tens and hundred are
+# turned into digits: no device name here uses them, while "two" or "five" may be part of one.
+TENS = {w: 10 * i for i, w in enumerate(
+    ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]) if w}
+UNITS = {w: i for i, w in enumerate(WORDS[:10]) if i}
+SPOKEN = re.compile(r"\b(?:(?P<hundred>(?:a|one)\s+hundred)|(?P<tens>" + "|".join(TENS)
+                    + r")(?:[\s-]+(?P<unit>" + "|".join(UNITS) + r"))?)\b", re.I)
+
+
+def _spoken(m) -> str:
+    if m.group("hundred"):
+        return "100"
+    return str(TENS[m.group("tens").lower()] + (UNITS[m.group("unit").lower()] if m.group("unit") else 0))
 
 
 def _flip(token: str) -> str | None:
@@ -103,7 +121,8 @@ class Names:
 
 
 def normalize(text: str, names: Names) -> str:
-    out = RANGE.sub(lambda m: f"{m.group(1)} to {m.group(2)}{m.group(3)}{m.group(4)}", text)
+    out = SPOKEN.sub(_spoken, text)
+    out = RANGE.sub(lambda m: f"{m.group(1)} to {m.group(2)}{m.group(3)}{m.group(4)}", out)
     if names.pattern is None:
         return out
     lower = out.islower()
