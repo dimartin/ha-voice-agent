@@ -72,6 +72,20 @@ def test_merged_range_is_split():
     assert normalize("set a timer for 2-3 minutes", n) == "set a timer for 2-3 minutes"  # only before a percent
 
 
+def test_spoken_values_become_digits():
+    n = names()
+    # The 2026-12-02 morning run: HA's temperature reply failed on `"sixty eight" | float`.
+    assert normalize("Set basement temperature to sixty eight.", n) == "Set basement temperature to 68."
+    assert normalize("set it to twenty-five percent", n) == "set it to 25 percent"
+    assert normalize("set it to seventy", n) == "set it to 70"
+    assert normalize("Set den sconce two to a hundred percent", n) == "Set den sconce two to 100 percent"
+    assert normalize("set den sconce 2 to one hundred percent", n) == "set den sconce two to 100 percent"
+    # Small numbers stay words: they can be part of a name.
+    assert normalize("turn on den sconce two", n) == "turn on den sconce two"
+    assert normalize("set a timer for five minutes", n) == "set a timer for five minutes"
+    assert normalize("the twentysomething plenty", n) == "the twentysomething plenty"
+
+
 def test_number_only_names_and_partial_words_never_rewrite():
     n = names()
     assert variants("[Acme] Smart TV ACME65X1ZZ") == {}  # digits inside a word are not a number
